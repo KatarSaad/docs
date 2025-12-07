@@ -1,0 +1,464 @@
+// ============================================================================
+// PHASE 4: AUTOMATION & WORKFLOWS
+// ============================================================================
+
+// Workflow
+model Workflow {
+  id              Int      @id @default(autoincrement())
+  pubkey          String   @unique @default(uuid())
+  companyId       Int
+  company         Company  @relation(fields: [companyId], references: [id])
+  
+  name            String
+  description     String?  @db.Text
+  
+  triggerType     WorkflowTriggerEnum
+  triggerConfig   Json
+  
+  isActive        Boolean @default(false)
+  
+  steps           WorkflowStep[]
+  executions      WorkflowExecution[]
+  
+  executionCount  Int @default(0)
+  successCount    Int @default(0)
+  failureCount    Int @default(0)
+  
+  createdBy       Int
+  creator         User @relation("WorkflowCreator", fields: [createdBy], references: [id])
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  deletedAt       DateTime? @db.Timestamp()
+
+  @@unique([companyId, name])
+  @@index([companyId, isActive])
+  @@map("CXUP_WORKFLOWS")
+}
+
+// Workflow Step
+model WorkflowStep {
+  id              Int      @id @default(autoincrement())
+  pubkey          String   @unique @default(uuid())
+  workflowId      Int
+  workflow        Workflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  
+  order           Int
+  name            String
+  
+  actionType      WorkflowActionEnum
+  actionConfig    Json
+  
+  conditions      Json?
+  
+  delayMinutes    Int @default(0)
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([workflowId, order])
+  @@map("CXUP_WORKFLOW_STEPS")
+}
+
+// Workflow Execution
+model WorkflowExecution {
+  id              Int      @id @default(autoincrement())
+  pubkey          String   @unique @default(uuid())
+  workflowId      Int
+  workflow        Workflow @relation(fields: [workflowId], references: [id])
+  
+  status          ExecutionStatusEnum
+  
+  triggerData     Json
+  
+  contactId       Int?
+  contact         Contact? @relation(fields: [contactId], references: [id])
+  leadId          Int?
+  lead            Lead? @relation(fields: [leadId], references: [id])
+  dealId          Int?
+  deal            Deal? @relation(fields: [dealId], references: [id])
+  
+  startedAt       DateTime @default(now())
+  completedAt     DateTime?
+  
+  errorMessage    String?  @db.Text
+  
+  logs            WorkflowExecutionLog[]
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([workflowId, status])
+  @@index([contactId])
+  @@map("CXUP_WORKFLOW_EXECUTIONS")
+}
+
+// Workflow Execution Log
+model WorkflowExecutionLog {
+  id              Int      @id @default(autoincrement())
+  executionId     Int
+  execution       WorkflowExecution @relation(fields: [executionId], references: [id], onDelete: Cascade)
+  
+  stepOrder       Int
+  stepName        String
+  
+  status          ExecutionStatusEnum
+  
+  input           Json?
+  output          Json?
+  errorMessage    String?  @db.Text
+  
+  startedAt       DateTime @default(now())
+  completedAt     DateTime?
+  
+  createdAt       DateTime @default(now())
+
+  @@index([executionId])
+  @@map("CXUP_WORKFLOW_EXECUTION_LOGS")
+}
+
+// Lead Scoring Rule
+model LeadScoringRule {
+  id              Int      @id @default(autoincrement())
+  pubkey          String   @unique @default(uuid())
+  companyId       Int
+  company         Company  @relation(fields: [companyId], references: [id])
+  
+  name            String
+  description     String?  @db.Text
+  
+  category        ScoringCategoryEnum
+  
+  condition       Json
+  points          Int
+  
+  isActive        Boolean @default(true)
+  
+  order           Int @default(0)
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  deletedAt       DateTime? @db.Timestamp()
+
+  @@unique([companyId, name])
+  @@index([companyId, isActive, order])
+  @@map("CXUP_LEAD_SCORING_RULES")
+}
+
+// Lead Score History
+model LeadScoreHistory {
+  id              Int      @id @default(autoincrement())
+  leadId          Int
+  lead            Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  
+  previousScore   Int
+  newScore        Int
+  change          Int
+  
+  reason          String
+  ruleId          Int?
+  
+  createdAt       DateTime @default(now())
+
+  @@index([leadId, createdAt])
+  @@map("CXUP_LEAD_SCORE_HISTORY")
+}
+
+// Automation Rule
+model AutomationRule {
+  id              Int      @id @default(autoincrement())
+  pubkey          String   @unique @default(uuid())
+  companyId       Int
+  company         Company  @relation(fields: [companyId], references: [id])
+  
+  name            String
+  description     String?  @db.Text
+  
+  entityType      EntityTypeEnum
+  
+  triggerEvent    TriggerEventEnum
+  conditions      Json
+  
+  actions         Json
+  
+  isActive        Boolean @default(true)
+  
+  executionCount  Int @default(0)
+  lastExecutedAt  DateTime?
+  
+  createdBy       Int
+  creator         User @relation("AutomationCreator", fields: [createdBy], references: [id])
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  deletedAt       DateTime? @db.Timestamp()
+
+  @@unique([companyId, name])
+  @@index([companyId, isActive])
+  @@map("CXUP_AUTOMATION_RULES")
+}
+
+// Task Queue
+model TaskQueue {
+  id              Int      @id @default(autoincrement())
+  pubkey          String   @unique @default(uuid())
+  companyId       Int
+  company         Company  @relation(fields: [companyId], references: [id])
+  
+  type            TaskQueueTypeEnum
+  
+  payload         Json
+  
+  status          QueueStatusEnum @default(PENDING)
+  priority        Int @default(0)
+  
+  attempts        Int @default(0)
+  maxAttempts     Int @default(3)
+  
+  scheduledFor    DateTime?
+  startedAt       DateTime?
+  completedAt     DateTime?
+  
+  errorMessage    String?  @db.Text
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([companyId, status, priority])
+  @@index([scheduledFor])
+  @@map("CXUP_TASK_QUEUE")
+}
+
+// Notification
+model Notification {
+  id              Int      @id @default(autoincrement())
+  pubkey          String   @unique @default(uuid())
+  companyId       Int
+  company         Company  @relation(fields: [companyId], references: [id])
+  
+  userId          Int
+  user            User @relation(fields: [userId], references: [id])
+  
+  type            NotificationTypeEnum
+  title           String
+  message         String   @db.Text
+  
+  entityType      EntityTypeEnum?
+  entityId        Int?
+  entityPubkey    String?
+  
+  actionUrl       String?
+  
+  isRead          Boolean @default(false)
+  readAt          DateTime?
+  
+  priority        NotificationPriorityEnum @default(NORMAL)
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([userId, isRead, createdAt])
+  @@index([companyId, createdAt])
+  @@map("CXUP_NOTIFICATIONS")
+}
+
+// Webhook
+model Webhook {
+  id              Int      @id @default(autoincrement())
+  pubkey          String   @unique @default(uuid())
+  companyId       Int
+  company         Company  @relation(fields: [companyId], references: [id])
+  
+  name            String
+  url             String
+  
+  events          WebhookEventEnum[]
+  
+  secret          String?
+  
+  isActive        Boolean @default(true)
+  
+  headers         Json?
+  
+  deliveries      WebhookDelivery[]
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  deletedAt       DateTime? @db.Timestamp()
+
+  @@unique([companyId, name])
+  @@index([companyId, isActive])
+  @@map("CXUP_WEBHOOKS")
+}
+
+// Webhook Delivery
+model WebhookDelivery {
+  id              Int      @id @default(autoincrement())
+  webhookId       Int
+  webhook         Webhook @relation(fields: [webhookId], references: [id], onDelete: Cascade)
+  
+  event           WebhookEventEnum
+  payload         Json
+  
+  status          DeliveryStatusEnum
+  
+  requestHeaders  Json?
+  requestBody     Json
+  
+  responseStatus  Int?
+  responseHeaders Json?
+  responseBody    String?  @db.Text
+  
+  attempts        Int @default(1)
+  
+  sentAt          DateTime @default(now())
+  
+  errorMessage    String?  @db.Text
+  
+  createdAt       DateTime @default(now())
+
+  @@index([webhookId, status])
+  @@index([sentAt])
+  @@map("CXUP_WEBHOOK_DELIVERIES")
+}
+
+// ============================================================================
+// ENUMS FOR PHASE 4
+// ============================================================================
+
+enum WorkflowTriggerEnum {
+  CONTACT_CREATED
+  CONTACT_UPDATED
+  LEAD_CREATED
+  LEAD_STATUS_CHANGED
+  DEAL_CREATED
+  DEAL_STAGE_CHANGED
+  DEAL_WON
+  DEAL_LOST
+  TASK_COMPLETED
+  EMAIL_RECEIVED
+  EMAIL_OPENED
+  EMAIL_CLICKED
+  FORM_SUBMITTED
+  SCHEDULE_BASED
+  MANUAL
+}
+
+enum WorkflowActionEnum {
+  SEND_EMAIL
+  SEND_SMS
+  SEND_WHATSAPP
+  CREATE_TASK
+  UPDATE_FIELD
+  ADD_TAG
+  REMOVE_TAG
+  ASSIGN_USER
+  CREATE_DEAL
+  UPDATE_DEAL_STAGE
+  ADD_TO_SEQUENCE
+  REMOVE_FROM_SEQUENCE
+  SEND_WEBHOOK
+  WAIT
+  CONDITIONAL_SPLIT
+  UPDATE_SCORE
+}
+
+enum ExecutionStatusEnum {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+  CANCELED
+}
+
+enum ScoringCategoryEnum {
+  DEMOGRAPHIC
+  BEHAVIORAL
+  ENGAGEMENT
+  FIRMOGRAPHIC
+  CUSTOM
+}
+
+enum EntityTypeEnum {
+  CONTACT
+  LEAD
+  ACCOUNT
+  DEAL
+  TASK
+  ACTIVITY
+  EMAIL
+  CALL
+}
+
+enum TriggerEventEnum {
+  CREATED
+  UPDATED
+  DELETED
+  STATUS_CHANGED
+  STAGE_CHANGED
+  ASSIGNED
+  COMPLETED
+  OPENED
+  CLICKED
+}
+
+enum TaskQueueTypeEnum {
+  EMAIL_SEND
+  SMS_SEND
+  WHATSAPP_SEND
+  DATA_SYNC
+  REPORT_GENERATION
+  EXPORT
+  IMPORT
+  WEBHOOK_DELIVERY
+  CLEANUP
+}
+
+enum QueueStatusEnum {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  CANCELED
+}
+
+enum NotificationTypeEnum {
+  TASK_ASSIGNED
+  TASK_DUE
+  DEAL_WON
+  DEAL_LOST
+  LEAD_ASSIGNED
+  MENTION
+  COMMENT
+  SYSTEM
+}
+
+enum NotificationPriorityEnum {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+enum WebhookEventEnum {
+  CONTACT_CREATED
+  CONTACT_UPDATED
+  CONTACT_DELETED
+  LEAD_CREATED
+  LEAD_UPDATED
+  LEAD_CONVERTED
+  DEAL_CREATED
+  DEAL_UPDATED
+  DEAL_WON
+  DEAL_LOST
+  TASK_CREATED
+  TASK_COMPLETED
+  EMAIL_SENT
+  EMAIL_OPENED
+}
+
+enum DeliveryStatusEnum {
+  SUCCESS
+  FAILED
+  RETRYING
+}

@@ -1,0 +1,724 @@
+// ============================================================================
+// PHASE 3: COMMUNICATION HUB
+// ============================================================================
+
+// Email Account - Email integration
+model EmailAccount {
+  id              Int      @id @default(autoincrement())
+  pubkey          String   @unique @default(uuid())
+  companyId       Int
+  company         Company  @relation(fields: [companyId], references: [id])
+
+  email           String
+  provider        EmailProviderEnum
+  
+  accessToken     String   @db.Text
+  refreshToken    String?  @db.Text
+  tokenExpiresAt  DateTime?
+  
+  smtpHost        String?
+  smtpPort        Int?
+  smtpUsername    String?
+  smtpPassword    String?
+  
+  imapHost        String?
+  imapPort        Int?
+  
+  userId          Int
+  user            User @relation(fields: [userId], references: [id])
+
+  isActive        Boolean @default(true)
+  isPrimary       Boolean @default(false)
+  lastSyncAt      DateTime?
+  syncStatus      SyncStatusEnum @default(PENDING)
+  syncError       String?  @db.Text
+  
+  syncEnabled     Boolean @default(true)
+  syncFrequency   Int @default(15)
+  
+  emails          Email[]
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  deletedAt       DateTime? @db.Timestamp()
+
+  @@unique([companyId, email])
+  @@index([userId, isActive])
+  @@map("CXUP_EMAIL_ACCOUNTS")
+}
+
+// Email - Email messages
+model Email {
+  id              Int      @id @default(autoincrement())
+  pubkey          String   @unique @default(uuid())
+  companyId       Int
+  company         Company  @relation(fields: [companyId], references: [id])
+  
+  emailAccountId  Int
+  emailAccount    EmailAccount @relation(fields: [emailAccountId], references: [id])
+  
+  messageId       String   @unique
+  threadId        String?
+  inReplyTo       String?
+  references      String[]
+  
+  subject         String
+  body            String   @db.Text
+  bodyHtml        String?  @db.Text
+  snippet         String?
+  
+  from            String
+  to              String[]
+  cc              String[]
+  bcc             String[]
+  replyTo         String?
+  
+  direction       EmailDirectionEnum
+  status          EmailStatusEnum @default(SENT)
+  
+  sentAt          DateTime
+  receivedAt      DateTime?
+  openedAt        DateTime?
+  clickedAt       DateTime?
+  
+  isRead          Boolean @default(false)
+  isStarred       Boolean @default(false)
+  isImportant     Boolean @default(false)
+  
+  hasAttachments  Boolean @default(false)
+  attachmentCount Int @default(0)
+  attachments     EmailAttachment[]
+  
+  contactId       Int?
+  contact         Contact? @relation(fields: [contactId], references: [id])
+  accountId       Int?
+  account         Account? @relation(fields: [accountId], references: [id])
+  dealId          Int?
+  deal            Deal? @relation(fields: [dealId], references: [id])
+  leadId          Int?
+  lead            Lead? @relation(fields: [leadId], references: [id])
+  
+  activityId      Int?
+  activity        Activity? @relation(fields: [activityId], references: [id])
+  
+  templateId      Int?
+  template        EmailTemplate? @relation(fields: [templateId], references: [id])
+  
+  openCount       Int @default(0)
+  clickCount      Int @default(0)
+  replyCount      Int @default(0)
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  deletedAt       DateTime? @db.Timestamp()
+
+  @@index([companyId, threadId])
+  @@index([emailAccountId, sentAt])
+  @@index([contactId])
+  @@index([dealId])
+  @@map("CXUP_EMAILS")
+}
+
+model EmailAttachment {
+  id              Int      @id @default(autoincrement())
+  pubkey          String   @unique @default(uuid())
+  emailId         Int
+  email           Email @relation(fields: [emailId], references: [id], onDelete: Cascade)
+  
+  filename        String
+  contentType     String
+  size            Int
+  contentId       String?
+  
+  fileId          Int?
+  file            File? @relation(fields: [fileId], references: [id])
+  
+  createdAt       DateTime @default(now())
+
+  @@index([emailId])
+  @@map("CXUP_EMAIL_ATTACHMENTS")
+}
+
+// Email Template
+model EmailTemplate {
+  id              Int      @id @default(autoincrement())
+  pubkey          String   @unique @default(uuid())
+  companyId       Int
+  company         Company  @relation(fields: [companyId], references: [id])
+  
+  name            String
+  subject         String
+  body            String   @db.Text
+  bodyHtml        String?  @db.Text
+  
+  category        String?
+  variables       String[]
+  
+  isActive        Boolean @default(true)
+  isShared        Boolean @default(false)
+  
+  userId          Int
+  user            User @relation(fields: [userId], references: [id])
+  
+  usageCount      Int @default(0)
+  
+  emails          Email[]
+  sequenceSteps   EmailSequenceStep[]
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  deletedAt       DateTime? @db.Timestamp()
+
+  @@unique([companyId, name])
+  @@index([companyId, isActive])
+  @@map("CXUP_EMAIL_TEMPLATES")
+}
+
+// Email Sequence
+model EmailSequence {
+  id              Int      @id @default(autoincrement())
+  pubkey          String   @unique @default(uuid())
+  companyId       Int
+  company         Company  @relation(fields: [companyId], references: [id])
+  
+  name            String
+  description     String?  @db.Text
+  
+  isActive        Boolean @default(true)
+  
+  steps           EmailSequenceStep[]
+  enrollments     EmailSequenceEnrollment[]
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  deletedAt       DateTime? @db.Timestamp()
+
+  @@unique([companyId, name])
+  @@index([companyId, isActive])
+  @@map("CXUP_EMAIL_SEQUENCES")
+}
+
+model EmailSequenceStep {
+  id              Int      @id @default(autoincrement())
+  pubkey          String   @unique @default(uuid())
+  sequenceId      Int
+  sequence        EmailSequence @relation(fields: [sequenceId], references: [id], onDelete: Cascade)
+  
+  order           Int
+  delayDays       Int @default(0)
+  delayHours      Int @default(0)
+  
+  templateId      Int
+  template        EmailTemplate @relation(fields: [templateId], references: [id])
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([sequenceId, order])
+  @@map("CXUP_EMAIL_SEQUENCE_STEPS")
+}
+
+model EmailSequenceEnrollment {
+  id              Int      @id @default(autoincrement())
+  pubkey          String   @unique @default(uuid())
+  sequenceId      Int
+  sequence        EmailSequence @relation(fields: [sequenceId], references: [id], onDelete: Cascade)
+  
+  contactId       Int
+  contact         Contact @relation(fields: [contactId], references: [id])
+  
+  status          SequenceStatusEnum @default(ACTIVE)
+  currentStep     Int @default(0)
+  
+  enrolledAt      DateTime @default(now())
+  completedAt     DateTime?
+  pausedAt        DateTime?
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([sequenceId, contactId])
+  @@index([contactId, status])
+  @@map("CXUP_EMAIL_SEQUENCE_ENROLLMENTS")
+}
+
+// SMS
+model SmsAccount {
+  id              Int      @id @default(autoincrement())
+  pubkey          String   @unique @default(uuid())
+  companyId       Int
+  company         Company  @relation(fields: [companyId], references: [id])
+  
+  provider        SmsProviderEnum
+  phoneNumber     String
+  
+  accountSid      String?
+  authToken       String?  @db.Text
+  apiKey          String?  @db.Text
+  
+  isActive        Boolean @default(true)
+  
+  messages        SmsMessage[]
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  deletedAt       DateTime? @db.Timestamp()
+
+  @@unique([companyId, phoneNumber])
+  @@index([companyId, isActive])
+  @@map("CXUP_SMS_ACCOUNTS")
+}
+
+model SmsMessage {
+  id              Int      @id @default(autoincrement())
+  pubkey          String   @unique @default(uuid())
+  companyId       Int
+  company         Company  @relation(fields: [companyId], references: [id])
+  
+  accountId       Int
+  account         SmsAccount @relation(fields: [accountId], references: [id])
+  
+  from            String
+  to              String
+  body            String   @db.Text
+  
+  direction       SmsDirectionEnum
+  status          SmsStatusEnum
+  
+  externalId      String?
+  errorCode       String?
+  errorMessage    String?
+  
+  contactId       Int?
+  contact         Contact? @relation(fields: [contactId], references: [id])
+  leadId          Int?
+  lead            Lead? @relation(fields: [leadId], references: [id])
+  
+  sentAt          DateTime?
+  deliveredAt     DateTime?
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([companyId, status])
+  @@index([contactId])
+  @@map("CXUP_SMS_MESSAGES")
+}
+
+// Call Log
+model CallLog {
+  id              Int      @id @default(autoincrement())
+  pubkey          String   @unique @default(uuid())
+  companyId       Int
+  company         Company  @relation(fields: [companyId], references: [id])
+  
+  direction       CallDirectionEnum
+  status          CallStatusEnum
+  
+  from            String
+  to              String
+  
+  duration        Int @default(0)
+  recordingUrl    String?
+  
+  contactId       Int?
+  contact         Contact? @relation(fields: [contactId], references: [id])
+  leadId          Int?
+  lead            Lead? @relation(fields: [leadId], references: [id])
+  accountId       Int?
+  account         Account? @relation(fields: [accountId], references: [id])
+  
+  userId          Int
+  user            User @relation(fields: [userId], references: [id])
+  
+  notes           String?  @db.Text
+  outcome         CallOutcomeEnum?
+  
+  startedAt       DateTime
+  endedAt         DateTime?
+  
+  activityId      Int?
+  activity        Activity? @relation(fields: [activityId], references: [id])
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  deletedAt       DateTime? @db.Timestamp()
+
+  @@index([companyId, startedAt])
+  @@index([contactId])
+  @@index([userId])
+  @@map("CXUP_CALL_LOGS")
+}
+
+// WhatsApp Account
+model WhatsAppAccount {
+  id              Int      @id @default(autoincrement())
+  pubkey          String   @unique @default(uuid())
+  companyId       Int
+  company         Company  @relation(fields: [companyId], references: [id])
+  
+  phoneNumber     String
+  phoneNumberId   String
+  businessAccountId String
+  
+  accessToken     String   @db.Text
+  
+  isActive        Boolean @default(true)
+  isVerified      Boolean @default(false)
+  
+  webhookUrl      String?
+  webhookSecret   String?
+  
+  messages        WhatsAppMessage[]
+  templates       WhatsAppTemplate[]
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  deletedAt       DateTime? @db.Timestamp()
+
+  @@unique([companyId, phoneNumber])
+  @@index([companyId, isActive])
+  @@map("CXUP_WHATSAPP_ACCOUNTS")
+}
+
+// WhatsApp Message
+model WhatsAppMessage {
+  id              Int      @id @default(autoincrement())
+  pubkey          String   @unique @default(uuid())
+  companyId       Int
+  company         Company  @relation(fields: [companyId], references: [id])
+  
+  accountId       Int
+  account         WhatsAppAccount @relation(fields: [accountId], references: [id])
+  
+  messageId       String   @unique
+  conversationId  String?
+  
+  from            String
+  to              String
+  
+  direction       MessageDirectionEnum
+  status          WhatsAppStatusEnum
+  
+  type            WhatsAppMessageTypeEnum
+  
+  text            String?  @db.Text
+  mediaUrl        String?
+  mediaType       String?
+  caption         String?
+  
+  templateId      Int?
+  template        WhatsAppTemplate? @relation(fields: [templateId], references: [id])
+  
+  contactId       Int?
+  contact         Contact? @relation(fields: [contactId], references: [id])
+  leadId          Int?
+  lead            Lead? @relation(fields: [leadId], references: [id])
+  
+  userId          Int?
+  user            User? @relation(fields: [userId], references: [id])
+  
+  isRead          Boolean @default(false)
+  readAt          DateTime?
+  
+  deliveredAt     DateTime?
+  sentAt          DateTime?
+  
+  errorCode       String?
+  errorMessage    String?
+  
+  activityId      Int?
+  activity        Activity? @relation(fields: [activityId], references: [id])
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([companyId, conversationId])
+  @@index([contactId])
+  @@index([accountId, createdAt])
+  @@map("CXUP_WHATSAPP_MESSAGES")
+}
+
+// WhatsApp Template
+model WhatsAppTemplate {
+  id              Int      @id @default(autoincrement())
+  pubkey          String   @unique @default(uuid())
+  companyId       Int
+  company         Company  @relation(fields: [companyId], references: [id])
+  
+  accountId       Int
+  account         WhatsAppAccount @relation(fields: [accountId], references: [id])
+  
+  name            String
+  language        String
+  category        WhatsAppTemplateCategoryEnum
+  
+  status          TemplateStatusEnum
+  
+  header          String?  @db.Text
+  body            String   @db.Text
+  footer          String?
+  
+  buttons         Json?
+  variables       String[]
+  
+  externalId      String?
+  
+  messages        WhatsAppMessage[]
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  deletedAt       DateTime? @db.Timestamp()
+
+  @@unique([companyId, name, language])
+  @@index([accountId, status])
+  @@map("CXUP_WHATSAPP_TEMPLATES")
+}
+
+// ============================================================================
+// ENUMS FOR PHASE 3
+// ============================================================================
+
+enum EmailProviderEnum {
+  GMAIL
+  OUTLOOK
+  OFFICE365
+  IMAP
+  CUSTOM
+}
+
+enum SyncStatusEnum {
+  PENDING
+  SYNCING
+  COMPLETED
+  FAILED
+}
+
+enum EmailDirectionEnum {
+  INBOUND
+  OUTBOUND
+}
+
+enum EmailStatusEnum {
+  DRAFT
+  SCHEDULED
+  SENDING
+  SENT
+  DELIVERED
+  OPENED
+  CLICKED
+  REPLIED
+  BOUNCED
+  FAILED
+}
+
+enum SmsProviderEnum {
+  TWILIO
+  VONAGE
+  AWS_SNS
+  CUSTOM
+}
+
+enum SmsDirectionEnum {
+  INBOUND
+  OUTBOUND
+}
+
+enum SmsStatusEnum {
+  QUEUED
+  SENDING
+  SENT
+  DELIVERED
+  FAILED
+  UNDELIVERED
+}
+
+enum CallDirectionEnum {
+  INBOUND
+  OUTBOUND
+}
+
+enum CallStatusEnum {
+  INITIATED
+  RINGING
+  IN_PROGRESS
+  COMPLETED
+  BUSY
+  NO_ANSWER
+  FAILED
+  CANCELED
+}
+
+enum CallOutcomeEnum {
+  CONNECTED
+  LEFT_VOICEMAIL
+  NO_ANSWER
+  BUSY
+  WRONG_NUMBER
+  CALLBACK_REQUESTED
+}
+
+enum MessageDirectionEnum {
+  INBOUND
+  OUTBOUND
+}
+
+enum WhatsAppStatusEnum {
+  QUEUED
+  SENDING
+  SENT
+  DELIVERED
+  READ
+  FAILED
+}
+
+enum WhatsAppMessageTypeEnum {
+  TEXT
+  IMAGE
+  VIDEO
+  AUDIO
+  DOCUMENT
+  LOCATION
+  TEMPLATE
+  INTERACTIVE
+}
+
+enum WhatsAppTemplateCategoryEnum {
+  MARKETING
+  UTILITY
+  AUTHENTICATION
+}
+
+enum TemplateStatusEnum {
+  DRAFT
+  PENDING
+  APPROVED
+  REJECTED
+  DISABLED
+}
+
+enum SequenceStatusEnum {
+  ACTIVE
+  PAUSED
+  COMPLETED
+  CANCELED
+}ces: [id])
+  
+  from            String
+  to              String
+  direction       CallDirectionEnum
+  
+  duration        Int?
+  status          CallStatusEnum
+  result          CallResultEnum?
+  
+  recordingUrl    String?
+  transcription   String?  @db.Text
+  
+  notes           String?  @db.Text
+  
+  userId          Int
+  user            User @relation(fields: [userId], references: [id])
+  
+  contactId       Int?
+  contact         Contact? @relation(fields: [contactId], references: [id])
+  leadId          Int?
+  lead            Lead? @relation(fields: [leadId], references: [id])
+  dealId          Int?
+  deal            Deal? @relation(fields: [dealId], references: [id])
+  
+  activityId      Int?
+  activity        Activity? @relation(fields: [activityId], references: [id])
+  
+  startedAt       DateTime
+  endedAt         DateTime?
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([companyId, userId])
+  @@index([contactId])
+  @@map("CXUP_CALL_LOGS")
+}
+
+// ============================================================================
+// ENUMS - PHASE 3
+// ============================================================================
+
+enum EmailProviderEnum {
+  GMAIL
+  OUTLOOK
+  OFFICE365
+  SMTP
+  IMAP
+}
+
+enum SyncStatusEnum {
+  PENDING
+  SYNCING
+  SYNCED
+  ERROR
+  PAUSED
+}
+
+enum EmailDirectionEnum {
+  INBOUND
+  OUTBOUND
+}
+
+enum EmailStatusEnum {
+  DRAFT
+  SCHEDULED
+  SENDING
+  SENT
+  DELIVERED
+  OPENED
+  CLICKED
+  REPLIED
+  BOUNCED
+  FAILED
+}
+
+enum SequenceStatusEnum {
+  ACTIVE
+  PAUSED
+  COMPLETED
+  CANCELLED
+}
+
+enum SmsProviderEnum {
+  TWILIO
+  VONAGE
+  AWS_SNS
+  OTHER
+}
+
+enum SmsDirectionEnum {
+  INBOUND
+  OUTBOUND
+}
+
+enum SmsStatusEnum {
+  QUEUED
+  SENDING
+  SENT
+  DELIVERED
+  FAILED
+  RECEIVED
+}
+
+enum CallDirectionEnum {
+  INBOUND
+  OUTBOUND
+}
+
+enum CallStatusEnum {
+  INITIATED
+  RINGING
+  IN_PROGRESS
+  COMPLETED
+  BUSY
+  NO_ANSWER
+  FAILED
+  CANCELLED
+}

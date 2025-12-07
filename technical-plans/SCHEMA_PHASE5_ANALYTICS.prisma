@@ -1,0 +1,457 @@
+// ============================================================================
+// PHASE 5: REPORTS & ANALYTICS
+// ============================================================================
+
+// Report
+model Report {
+  id              Int      @id @default(autoincrement())
+  pubkey          String   @unique @default(uuid())
+  companyId       Int
+  company         Company  @relation(fields: [companyId], references: [id])
+  
+  name            String
+  description     String?  @db.Text
+  
+  type            ReportTypeEnum
+  category        ReportCategoryEnum
+  
+  config          Json
+  filters         Json?
+  
+  isPublic        Boolean @default(false)
+  isScheduled     Boolean @default(false)
+  
+  scheduleConfig  Json?
+  
+  createdBy       Int
+  creator         User @relation("ReportCreator", fields: [createdBy], references: [id])
+  
+  executions      ReportExecution[]
+  schedules       ReportSchedule[]
+  
+  viewCount       Int @default(0)
+  lastViewedAt    DateTime?
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  deletedAt       DateTime? @db.Timestamp()
+
+  @@unique([companyId, name])
+  @@index([companyId, type])
+  @@map("CXUP_REPORTS")
+}
+
+// Report Execution
+model ReportExecution {
+  id              Int      @id @default(autoincrement())
+  pubkey          String   @unique @default(uuid())
+  reportId        Int
+  report          Report @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  
+  status          ExecutionStatusEnum
+  
+  parameters      Json?
+  result          Json?
+  
+  executedBy      Int?
+  executor        User? @relation("ReportExecutor", fields: [executedBy], references: [id])
+  
+  startedAt       DateTime @default(now())
+  completedAt     DateTime?
+  
+  errorMessage    String?  @db.Text
+  
+  createdAt       DateTime @default(now())
+
+  @@index([reportId, status])
+  @@map("CXUP_REPORT_EXECUTIONS")
+}
+
+// Report Schedule
+model ReportSchedule {
+  id              Int      @id @default(autoincrement())
+  pubkey          String   @unique @default(uuid())
+  reportId        Int
+  report          Report @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  
+  frequency       ScheduleFrequencyEnum
+  
+  dayOfWeek       Int?
+  dayOfMonth      Int?
+  hour            Int @default(9)
+  minute          Int @default(0)
+  
+  timezone        String @default("UTC")
+  
+  recipients      String[]
+  format          ReportFormatEnum @default(PDF)
+  
+  isActive        Boolean @default(true)
+  
+  lastRunAt       DateTime?
+  nextRunAt       DateTime?
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([reportId, isActive])
+  @@index([nextRunAt])
+  @@map("CXUP_REPORT_SCHEDULES")
+}
+
+// Dashboard
+model Dashboard {
+  id              Int      @id @default(autoincrement())
+  pubkey          String   @unique @default(uuid())
+  companyId       Int
+  company         Company  @relation(fields: [companyId], references: [id])
+  
+  name            String
+  description     String?  @db.Text
+  
+  layout          Json
+  
+  isDefault       Boolean @default(false)
+  isPublic        Boolean @default(false)
+  
+  widgets         DashboardWidget[]
+  
+  createdBy       Int
+  creator         User @relation("DashboardCreator", fields: [createdBy], references: [id])
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  deletedAt       DateTime? @db.Timestamp()
+
+  @@unique([companyId, name])
+  @@index([companyId, isDefault])
+  @@map("CXUP_DASHBOARDS")
+}
+
+// Dashboard Widget
+model DashboardWidget {
+  id              Int      @id @default(autoincrement())
+  pubkey          String   @unique @default(uuid())
+  dashboardId     Int
+  dashboard       Dashboard @relation(fields: [dashboardId], references: [id], onDelete: Cascade)
+  
+  type            WidgetTypeEnum
+  title           String
+  
+  config          Json
+  position        Json
+  
+  refreshInterval Int?
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([dashboardId])
+  @@map("CXUP_DASHBOARD_WIDGETS")
+}
+
+// Analytics Event
+model AnalyticsEvent {
+  id              Int      @id @default(autoincrement())
+  companyId       Int
+  company         Company  @relation(fields: [companyId], references: [id])
+  
+  userId          Int?
+  user            User? @relation(fields: [userId], references: [id])
+  
+  eventType       String
+  eventCategory   String
+  eventAction     String
+  
+  entityType      EntityTypeEnum?
+  entityId        Int?
+  entityPubkey    String?
+  
+  properties      Json?
+  
+  sessionId       String?
+  ipAddress       String?
+  userAgent       String?
+  
+  timestamp       DateTime @default(now())
+  
+  createdAt       DateTime @default(now())
+
+  @@index([companyId, eventType, timestamp])
+  @@index([userId, timestamp])
+  @@map("CXUP_ANALYTICS_EVENTS")
+}
+
+// Metric Snapshot
+model MetricSnapshot {
+  id              Int      @id @default(autoincrement())
+  companyId       Int
+  company         Company  @relation(fields: [companyId], references: [id])
+  
+  metricType      MetricTypeEnum
+  
+  value           Float
+  previousValue   Float?
+  change          Float?
+  changePercent   Float?
+  
+  dimensions      Json?
+  
+  period          PeriodEnum
+  periodStart     DateTime
+  periodEnd       DateTime
+  
+  createdAt       DateTime @default(now())
+
+  @@unique([companyId, metricType, period, periodStart])
+  @@index([companyId, metricType, periodStart])
+  @@map("CXUP_METRIC_SNAPSHOTS")
+}
+
+// Goal
+model Goal {
+  id              Int      @id @default(autoincrement())
+  pubkey          String   @unique @default(uuid())
+  companyId       Int
+  company         Company  @relation(fields: [companyId], references: [id])
+  
+  name            String
+  description     String?  @db.Text
+  
+  metricType      MetricTypeEnum
+  targetValue     Float
+  currentValue    Float @default(0)
+  
+  period          PeriodEnum
+  startDate       DateTime
+  endDate         DateTime
+  
+  userId          Int?
+  user            User? @relation(fields: [userId], references: [id])
+  
+  teamId          Int?
+  team            Team? @relation(fields: [teamId], references: [id])
+  
+  status          GoalStatusEnum @default(IN_PROGRESS)
+  
+  progress        Float @default(0)
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  deletedAt       DateTime? @db.Timestamp()
+
+  @@unique([companyId, name, period, startDate])
+  @@index([companyId, status])
+  @@index([userId])
+  @@map("CXUP_GOALS")
+}
+
+// Forecast
+model Forecast {
+  id              Int      @id @default(autoincrement())
+  pubkey          String   @unique @default(uuid())
+  companyId       Int
+  company         Company  @relation(fields: [companyId], references: [id])
+  
+  name            String
+  
+  type            ForecastTypeEnum
+  
+  period          PeriodEnum
+  periodStart     DateTime
+  periodEnd       DateTime
+  
+  targetAmount    Float
+  committedAmount Float @default(0)
+  bestCaseAmount  Float @default(0)
+  pipelineAmount  Float @default(0)
+  
+  closedAmount    Float @default(0)
+  
+  userId          Int?
+  user            User? @relation(fields: [userId], references: [id])
+  
+  teamId          Int?
+  team            Team? @relation(fields: [teamId], references: [id])
+  
+  items           ForecastItem[]
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([companyId, name, periodStart])
+  @@index([companyId, periodStart])
+  @@map("CXUP_FORECASTS")
+}
+
+// Forecast Item
+model ForecastItem {
+  id              Int      @id @default(autoincrement())
+  forecastId      Int
+  forecast        Forecast @relation(fields: [forecastId], references: [id], onDelete: Cascade)
+  
+  dealId          Int
+  deal            Deal @relation(fields: [dealId], references: [id])
+  
+  category        ForecastCategoryEnum
+  
+  amount          Float
+  probability     Int
+  weightedAmount  Float
+  
+  expectedCloseDate DateTime
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([forecastId, dealId])
+  @@index([forecastId])
+  @@map("CXUP_FORECAST_ITEMS")
+}
+
+// Export
+model Export {
+  id              Int      @id @default(autoincrement())
+  pubkey          String   @unique @default(uuid())
+  companyId       Int
+  company         Company  @relation(fields: [companyId], references: [id])
+  
+  name            String
+  
+  entityType      EntityTypeEnum
+  format          ExportFormatEnum
+  
+  filters         Json?
+  columns         String[]
+  
+  status          ExportStatusEnum @default(PENDING)
+  
+  fileUrl         String?
+  fileSize        Int?
+  recordCount     Int?
+  
+  requestedBy     Int
+  requester       User @relation("ExportRequester", fields: [requestedBy], references: [id])
+  
+  startedAt       DateTime?
+  completedAt     DateTime?
+  expiresAt       DateTime?
+  
+  errorMessage    String?  @db.Text
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([companyId, status])
+  @@index([requestedBy])
+  @@map("CXUP_EXPORTS")
+}
+
+// ============================================================================
+// ENUMS FOR PHASE 5
+// ============================================================================
+
+enum ReportTypeEnum {
+  TABLE
+  CHART
+  PIVOT
+  FUNNEL
+  COHORT
+  CUSTOM
+}
+
+enum ReportCategoryEnum {
+  SALES
+  MARKETING
+  ACTIVITY
+  PERFORMANCE
+  PIPELINE
+  FORECAST
+  CUSTOM
+}
+
+enum ScheduleFrequencyEnum {
+  DAILY
+  WEEKLY
+  MONTHLY
+  QUARTERLY
+}
+
+enum ReportFormatEnum {
+  PDF
+  EXCEL
+  CSV
+  JSON
+}
+
+enum WidgetTypeEnum {
+  METRIC
+  CHART
+  TABLE
+  FUNNEL
+  LEADERBOARD
+  ACTIVITY_FEED
+  PIPELINE
+  FORECAST
+}
+
+enum MetricTypeEnum {
+  REVENUE
+  DEALS_WON
+  DEALS_LOST
+  CONVERSION_RATE
+  AVERAGE_DEAL_SIZE
+  SALES_CYCLE_LENGTH
+  PIPELINE_VALUE
+  LEAD_COUNT
+  CONTACT_COUNT
+  ACTIVITY_COUNT
+  EMAIL_OPEN_RATE
+  EMAIL_CLICK_RATE
+  RESPONSE_RATE
+  CUSTOM
+}
+
+enum PeriodEnum {
+  DAILY
+  WEEKLY
+  MONTHLY
+  QUARTERLY
+  YEARLY
+}
+
+enum GoalStatusEnum {
+  NOT_STARTED
+  IN_PROGRESS
+  ACHIEVED
+  MISSED
+  CANCELED
+}
+
+enum ForecastTypeEnum {
+  REVENUE
+  DEALS
+  UNITS
+}
+
+enum ForecastCategoryEnum {
+  COMMITTED
+  BEST_CASE
+  PIPELINE
+  CLOSED
+}
+
+enum ExportFormatEnum {
+  CSV
+  EXCEL
+  JSON
+  PDF
+}
+
+enum ExportStatusEnum {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  EXPIRED
+}

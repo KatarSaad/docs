@@ -1,0 +1,496 @@
+// ============================================================================
+// PHASE 6: ADVANCED FEATURES
+// ============================================================================
+
+// Form
+model Form {
+  id              Int      @id @default(autoincrement())
+  pubkey          String   @unique @default(uuid())
+  companyId       Int
+  company         Company  @relation(fields: [companyId], references: [id])
+  
+  name            String
+  description     String?  @db.Text
+  
+  fields          Json
+  settings        Json?
+  
+  isActive        Boolean @default(true)
+  isPublic        Boolean @default(false)
+  
+  embedCode       String?  @db.Text
+  
+  submissions     FormSubmission[]
+  
+  submissionCount Int @default(0)
+  
+  createdBy       Int
+  creator         User @relation("FormCreator", fields: [createdBy], references: [id])
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  deletedAt       DateTime? @db.Timestamp()
+
+  @@unique([companyId, name])
+  @@index([companyId, isActive])
+  @@map("CXUP_FORMS")
+}
+
+// Form Submission
+model FormSubmission {
+  id              Int      @id @default(autoincrement())
+  pubkey          String   @unique @default(uuid())
+  formId          Int
+  form            Form @relation(fields: [formId], references: [id], onDelete: Cascade)
+  
+  data            Json
+  
+  contactId       Int?
+  contact         Contact? @relation(fields: [contactId], references: [id])
+  leadId          Int?
+  lead            Lead? @relation(fields: [leadId], references: [id])
+  
+  ipAddress       String?
+  userAgent       String?
+  referrer        String?
+  
+  submittedAt     DateTime @default(now())
+  
+  createdAt       DateTime @default(now())
+
+  @@index([formId, submittedAt])
+  @@index([contactId])
+  @@map("CXUP_FORM_SUBMISSIONS")
+}
+
+// Campaign
+model Campaign {
+  id              Int      @id @default(autoincrement())
+  pubkey          String   @unique @default(uuid())
+  companyId       Int
+  company         Company  @relation(fields: [companyId], references: [id])
+  
+  name            String
+  description     String?  @db.Text
+  
+  type            CampaignTypeEnum
+  status          CampaignStatusEnum @default(DRAFT)
+  
+  startDate       DateTime?
+  endDate         DateTime?
+  
+  budget          Float?
+  actualCost      Float @default(0)
+  
+  targetAudience  Json?
+  
+  members         CampaignMember[]
+  
+  expectedRevenue Float?
+  actualRevenue   Float @default(0)
+  
+  expectedLeads   Int?
+  actualLeads     Int @default(0)
+  
+  ownerId         Int
+  owner           User @relation("CampaignOwner", fields: [ownerId], references: [id])
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  deletedAt       DateTime? @db.Timestamp()
+
+  @@unique([companyId, name])
+  @@index([companyId, status])
+  @@map("CXUP_CAMPAIGNS")
+}
+
+// Campaign Member
+model CampaignMember {
+  id              Int      @id @default(autoincrement())
+  campaignId      Int
+  campaign        Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  
+  contactId       Int?
+  contact         Contact? @relation(fields: [contactId], references: [id])
+  leadId          Int?
+  lead            Lead? @relation(fields: [leadId], references: [id])
+  
+  status          CampaignMemberStatusEnum @default(ADDED)
+  
+  addedAt         DateTime @default(now())
+  respondedAt     DateTime?
+  
+  response        String?
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([campaignId, contactId])
+  @@unique([campaignId, leadId])
+  @@index([campaignId, status])
+  @@map("CXUP_CAMPAIGN_MEMBERS")
+}
+
+// Landing Page
+model LandingPage {
+  id              Int      @id @default(autoincrement())
+  pubkey          String   @unique @default(uuid())
+  companyId       Int
+  company         Company  @relation(fields: [companyId], references: [id])
+  
+  name            String
+  slug            String
+  
+  title           String
+  description     String?  @db.Text
+  
+  content         String   @db.Text
+  
+  formId          Int?
+  form            Form? @relation(fields: [formId], references: [id])
+  
+  isPublished     Boolean @default(false)
+  
+  seoTitle        String?
+  seoDescription  String?
+  seoKeywords     String[]
+  
+  viewCount       Int @default(0)
+  conversionCount Int @default(0)
+  conversionRate  Float @default(0)
+  
+  createdBy       Int
+  creator         User @relation("LandingPageCreator", fields: [createdBy], references: [id])
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  deletedAt       DateTime? @db.Timestamp()
+
+  @@unique([companyId, slug])
+  @@index([companyId, isPublished])
+  @@map("CXUP_LANDING_PAGES")
+}
+
+// Integration
+model Integration {
+  id              Int      @id @default(autoincrement())
+  pubkey          String   @unique @default(uuid())
+  companyId       Int
+  company         Company  @relation(fields: [companyId], references: [id])
+  
+  provider        IntegrationProviderEnum
+  
+  name            String
+  
+  credentials     Json
+  settings        Json?
+  
+  isActive        Boolean @default(true)
+  isConnected     Boolean @default(false)
+  
+  lastSyncAt      DateTime?
+  syncStatus      SyncStatusEnum @default(PENDING)
+  syncError       String?  @db.Text
+  
+  createdBy       Int
+  creator         User @relation("IntegrationCreator", fields: [createdBy], references: [id])
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  deletedAt       DateTime? @db.Timestamp()
+
+  @@unique([companyId, provider])
+  @@index([companyId, isActive])
+  @@map("CXUP_INTEGRATIONS")
+}
+
+// API Key
+model ApiKey {
+  id              Int      @id @default(autoincrement())
+  pubkey          String   @unique @default(uuid())
+  companyId       Int
+  company         Company  @relation(fields: [companyId], references: [id])
+  
+  name            String
+  key             String   @unique
+  
+  permissions     String[]
+  
+  isActive        Boolean @default(true)
+  
+  lastUsedAt      DateTime?
+  usageCount      Int @default(0)
+  
+  expiresAt       DateTime?
+  
+  createdBy       Int
+  creator         User @relation("ApiKeyCreator", fields: [createdBy], references: [id])
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  deletedAt       DateTime? @db.Timestamp()
+
+  @@unique([companyId, name])
+  @@index([key, isActive])
+  @@map("CXUP_API_KEYS")
+}
+
+// Audit Log
+model AuditLog {
+  id              Int      @id @default(autoincrement())
+  companyId       Int
+  company         Company  @relation(fields: [companyId], references: [id])
+  
+  userId          Int?
+  user            User? @relation(fields: [userId], references: [id])
+  
+  action          AuditActionEnum
+  entityType      EntityTypeEnum
+  entityId        Int?
+  entityPubkey    String?
+  
+  changes         Json?
+  
+  ipAddress       String?
+  userAgent       String?
+  
+  timestamp       DateTime @default(now())
+  
+  createdAt       DateTime @default(now())
+
+  @@index([companyId, entityType, entityId])
+  @@index([userId, timestamp])
+  @@index([timestamp])
+  @@map("CXUP_AUDIT_LOGS")
+}
+
+// Custom Field
+model CustomField {
+  id              Int      @id @default(autoincrement())
+  pubkey          String   @unique @default(uuid())
+  companyId       Int
+  company         Company  @relation(fields: [companyId], references: [id])
+  
+  entityType      EntityTypeEnum
+  
+  name            String
+  label           String
+  
+  fieldType       CustomFieldTypeEnum
+  
+  options         String[]
+  
+  isRequired      Boolean @default(false)
+  isUnique        Boolean @default(false)
+  
+  defaultValue    String?
+  
+  order           Int @default(0)
+  
+  values          CustomFieldValue[]
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  deletedAt       DateTime? @db.Timestamp()
+
+  @@unique([companyId, entityType, name])
+  @@index([companyId, entityType])
+  @@map("CXUP_CUSTOM_FIELDS")
+}
+
+// Custom Field Value
+model CustomFieldValue {
+  id              Int      @id @default(autoincrement())
+  fieldId         Int
+  field           CustomField @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+  
+  entityId        Int
+  
+  value           String   @db.Text
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([fieldId, entityId])
+  @@index([fieldId])
+  @@map("CXUP_CUSTOM_FIELD_VALUES")
+}
+
+// Import
+model Import {
+  id              Int      @id @default(autoincrement())
+  pubkey          String   @unique @default(uuid())
+  companyId       Int
+  company         Company  @relation(fields: [companyId], references: [id])
+  
+  entityType      EntityTypeEnum
+  
+  fileName        String
+  fileUrl         String
+  fileSize        Int
+  
+  status          ImportStatusEnum @default(PENDING)
+  
+  mapping         Json
+  
+  totalRecords    Int @default(0)
+  processedRecords Int @default(0)
+  successRecords  Int @default(0)
+  failedRecords   Int @default(0)
+  
+  errors          Json?
+  
+  requestedBy     Int
+  requester       User @relation("ImportRequester", fields: [requestedBy], references: [id])
+  
+  startedAt       DateTime?
+  completedAt     DateTime?
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([companyId, status])
+  @@index([requestedBy])
+  @@map("CXUP_IMPORTS")
+}
+
+// Saved Filter
+model SavedFilter {
+  id              Int      @id @default(autoincrement())
+  pubkey          String   @unique @default(uuid())
+  companyId       Int
+  company         Company  @relation(fields: [companyId], references: [id])
+  
+  name            String
+  
+  entityType      EntityTypeEnum
+  
+  filters         Json
+  
+  isPublic        Boolean @default(false)
+  
+  userId          Int
+  user            User @relation(fields: [userId], references: [id])
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  deletedAt       DateTime? @db.Timestamp()
+
+  @@unique([companyId, userId, name])
+  @@index([companyId, entityType])
+  @@map("CXUP_SAVED_FILTERS")
+}
+
+// Saved View
+model SavedView {
+  id              Int      @id @default(autoincrement())
+  pubkey          String   @unique @default(uuid())
+  companyId       Int
+  company         Company  @relation(fields: [companyId], references: [id])
+  
+  name            String
+  
+  entityType      EntityTypeEnum
+  
+  columns         String[]
+  filters         Json?
+  sorting         Json?
+  
+  isDefault       Boolean @default(false)
+  isPublic        Boolean @default(false)
+  
+  userId          Int
+  user            User @relation(fields: [userId], references: [id])
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  deletedAt       DateTime? @db.Timestamp()
+
+  @@unique([companyId, userId, name])
+  @@index([companyId, entityType])
+  @@map("CXUP_SAVED_VIEWS")
+}
+
+// ============================================================================
+// ENUMS FOR PHASE 6
+// ============================================================================
+
+enum CampaignTypeEnum {
+  EMAIL
+  SMS
+  WHATSAPP
+  SOCIAL
+  EVENT
+  WEBINAR
+  CONTENT
+  OTHER
+}
+
+enum CampaignStatusEnum {
+  DRAFT
+  SCHEDULED
+  ACTIVE
+  PAUSED
+  COMPLETED
+  CANCELED
+}
+
+enum CampaignMemberStatusEnum {
+  ADDED
+  SENT
+  DELIVERED
+  OPENED
+  CLICKED
+  RESPONDED
+  BOUNCED
+  UNSUBSCRIBED
+}
+
+enum IntegrationProviderEnum {
+  GOOGLE_WORKSPACE
+  MICROSOFT_365
+  SALESFORCE
+  HUBSPOT
+  ZAPIER
+  SLACK
+  ZOOM
+  CALENDLY
+  STRIPE
+  QUICKBOOKS
+  CUSTOM
+}
+
+enum AuditActionEnum {
+  CREATED
+  UPDATED
+  DELETED
+  VIEWED
+  EXPORTED
+  IMPORTED
+  LOGGED_IN
+  LOGGED_OUT
+  PERMISSION_CHANGED
+}
+
+enum CustomFieldTypeEnum {
+  TEXT
+  NUMBER
+  EMAIL
+  PHONE
+  URL
+  DATE
+  DATETIME
+  BOOLEAN
+  SELECT
+  MULTI_SELECT
+  TEXTAREA
+}
+
+enum ImportStatusEnum {
+  PENDING
+  VALIDATING
+  PROCESSING
+  COMPLETED
+  FAILED
+  CANCELED
+}
